@@ -1,6 +1,6 @@
 # Reader PDF
 
-A lightweight Android PDF reader designed especially for reading **comics, manhwa, and webtoons saved manually via browser Print-to-PDF**—automatically syncing and stitching split panels together into a clean, seamless scroll without awkward page breaks or cropped artwork.
+A lightweight Android PDF reader designed especially for reading **all comics saved manually via browser Print to PDF** automatically syncing and stitching split panels together into a clean, seamless scroll without awkward page breaks or cropped artwork.
 
 ## Key Features
 - **Auto-Stitch Comic Mode:** Extracts original embedded images directly from PDF files, removes cross-page duplicates and stray website logos, and fuses panels seamlessly with zero gaps or seam lines.
