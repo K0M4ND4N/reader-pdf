@@ -1,0 +1,2322 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Reader PDF</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      --bg-app: #f1f5f9;
+      --bg-surface: #ffffff;
+      --bg-elevated: #f8fafc;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --border-color: #e2e8f0;
+      --accent: #2563eb;
+      --page-shadow: 0 4px 18px rgba(15, 23, 42, 0.10);
+      --canvas-filter: none;
+    }
+
+    [data-theme="sepia"] {
+      --bg-app: #efe6d5;
+      --bg-surface: #f8f1e3;
+      --bg-elevated: #f2e8d5;
+      --text-primary: #3b2f21;
+      --text-secondary: #6b5842;
+      --border-color: #dfd1b8;
+      --accent: #b45309;
+      --page-shadow: 0 4px 18px rgba(59, 47, 33, 0.12);
+      --canvas-filter: sepia(0.20) contrast(0.98);
+    }
+
+    [data-theme="dark"] {
+      --bg-app: #000000;
+      --bg-surface: #111827;
+      --bg-elevated: #1e293b;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --border-color: #273449;
+      --accent: #3b82f6;
+      --page-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+      --canvas-filter: brightness(0.95) contrast(1.02);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+    }
+
+    .app-surface {
+      background-color: var(--bg-surface);
+      border-color: var(--border-color);
+      color: var(--text-primary);
+    }
+
+    .app-elevated {
+      background-color: var(--bg-elevated);
+      border-color: var(--border-color);
+      color: var(--text-primary);
+    }
+
+    .text-muted {
+      color: var(--text-secondary);
+    }
+
+    #readerViewport {
+      overflow-y: auto;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* Seamless Stitched Canvas Comic Strip */
+    .comic-strip-container {
+      width: 100%;
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      line-height: 0;
+      font-size: 0;
+      background: #ffffff;
+    }
+
+    .comic-slice-wrap {
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      display: block;
+      line-height: 0;
+      font-size: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .comic-slice-wrap + .comic-slice-wrap {
+      margin-top: -1px;
+    }
+
+    .comic-slice-img,
+    .comic-slice-canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      vertical-align: top;
+      filter: var(--canvas-filter);
+    }
+
+    .comic-strip-container.zoomed {
+      max-width: none;
+    }
+
+    /* Standard Page Card Mode */
+    .pdf-page-card {
+      background: #ffffff;
+      box-shadow: var(--page-shadow);
+      border-radius: 10px;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto;
+    }
+
+    .pdf-page-card canvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      filter: var(--canvas-filter);
+    }
+
+    .pdf-page-card.zoomed canvas {
+      max-width: none;
+    }
+
+    .pdf-page-card.fit-screen {
+      max-height: calc(100vh - 156px);
+      width: fit-content;
+      max-width: 100%;
+    }
+
+    .pdf-page-card.fit-screen canvas {
+      max-height: calc(100vh - 156px);
+      max-width: 100%;
+      width: auto !important;
+      height: auto !important;
+      object-fit: contain;
+    }
+
+    .chrome-bar {
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    body.immersive-mode #topChrome,
+    body.immersive-mode #bottomChrome {
+      display: none;
+    }
+
+    .safe-bottom {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .img-frame {
+      background-image:
+        linear-gradient(45deg, rgba(148, 163, 184, 0.12) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(148, 163, 184, 0.12) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(148, 163, 184, 0.12) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(148, 163, 184, 0.12) 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+
+    .tap-btn {
+      min-height: 36px;
+      min-width: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .tap-btn:active {
+      transform: scale(0.95);
+    }
+
+    .drop-active {
+      outline: 3px dashed var(--accent);
+      outline-offset: -8px;
+    }
+  </style>
+</head>
+<body data-theme="dark">
+  <div id="appShell" class="flex flex-col h-full w-full">
+    <!-- Top Android App Bar + Mode Strip -->
+    <div id="topChrome" class="chrome-bar shrink-0 z-20">
+      <header class="app-surface border-b px-2.5 py-2 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <div class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <i data-lucide="book-open-check" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <h1 class="text-xs sm:text-sm font-bold leading-tight truncate">Reader PDF</h1>
+            <p id="fileNameLabel" class="text-[10px] sm:text-[11px] text-muted truncate">Memuat contoh komik...</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <input id="pdfFileInput" type="file" accept="application/pdf,.pdf" class="hidden" />
+          <button id="openPdfBtn" type="button" class="tap-btn px-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold gap-1.5 shadow-sm" title="Buka file PDF dari perangkat Android">
+            <i data-lucide="folder-open" class="w-4 h-4"></i>
+            <span>Buka</span>
+          </button>
+
+          <button id="openGalleryBtn" type="button" class="tap-btn px-2 app-elevated border text-xs font-semibold gap-1" title="Galeri gambar tersinkron">
+            <i data-lucide="images" class="w-4 h-4 text-blue-500"></i>
+            <span id="imageCountBadge" class="inline-flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold">0</span>
+          </button>
+
+          <button id="themeBtn" type="button" class="tap-btn app-elevated border" title="Ganti tema (Gelap / Terang / Sepia)">
+            <i id="themeIcon" data-lucide="moon" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Compact Comic Reading Mode Strip -->
+      <div class="app-surface border-b px-2.5 py-1.5 flex items-center justify-between gap-1.5 text-[11px] sm:text-xs overflow-x-auto no-scrollbar">
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="modeStitchBtn" type="button" class="px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition-colors bg-blue-600 text-white" title="Gabungkan potongan gambar PDF langsung ke kanvas utuh tanpa garis sambungan">
+            <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+            <span>Komik Sambung</span>
+          </button>
+          <button id="modeCropPageBtn" type="button" class="px-2.5 py-1.5 rounded-lg font-medium flex items-center gap-1 transition-colors app-elevated border" title="Potong margin atas-bawah & footer halaman PDF secara sejajar lalu sambung rapat">
+            <i data-lucide="scissors" class="w-3.5 h-3.5"></i>
+            <span>Potong Margin</span>
+          </button>
+          <button id="modeSingleBtn" type="button" class="px-2.5 py-1.5 rounded-lg font-medium flex items-center gap-1 transition-colors app-elevated border" title="Tampilan 1 halaman PDF utuh">
+            <i data-lucide="rectangle-vertical" class="w-3.5 h-3.5"></i>
+            <span>1 Hal</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="trimEdgeToggleBtn" type="button" class="px-2 py-1.5 rounded-lg font-medium flex items-center gap-1 transition-colors bg-emerald-600 text-white" title="Hapus garis putih/abu tipis di batas potongan, halaman kosong, dan logo situs web">
+            <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+            <span>Rapi Otomatis</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Reader Area -->
+    <main id="readerViewport" class="flex-1 relative">
+      <!-- Non-blocking Sync Progress Strip -->
+      <div id="syncProgressBar" class="hidden sticky top-0 z-10 w-full bg-blue-600/95 text-white px-3 py-1.5 text-[11px] font-medium flex items-center justify-between gap-2 shadow">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0"></span>
+          <span id="syncProgressText" class="truncate">Menyinkronkan & menyatukan gambar komik...</span>
+        </div>
+        <span id="syncProgressCount" class="font-bold tabular-nums shrink-0">0%</span>
+      </div>
+
+      <!-- Loading Overlay -->
+      <div id="loadingBanner" class="hidden max-w-md mx-auto my-10 mx-4 p-5 rounded-2xl app-surface border text-center shadow-sm">
+        <div class="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+        <p id="loadingText" class="text-sm font-semibold">Membaca PDF & menyatukan gambar komik...</p>
+        <p class="text-xs text-muted mt-1">Potongan gambar digabungkan langsung piksel-ke-piksel agar bebas garis</p>
+      </div>
+
+      <!-- Error Banner -->
+      <div id="errorBanner" class="hidden max-w-md mx-auto my-10 mx-4 p-5 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-center">
+        <i data-lucide="alert-circle" class="w-8 h-8 text-red-600 mx-auto mb-2"></i>
+        <p id="errorText" class="text-sm font-semibold">Gagal membuka file PDF.</p>
+        <button id="retrySampleBtn" type="button" class="mt-3 px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold">Muat Contoh Komik</button>
+      </div>
+
+      <!-- Pages / Stitched Seamless Canvas Container -->
+      <div id="pagesContainer" class="w-full min-h-full"></div>
+    </main>
+
+    <!-- Bottom Android Thumb Navigation & Zoom Bar -->
+    <footer id="bottomChrome" class="chrome-bar app-surface border-t px-2 pt-2 safe-bottom flex items-center justify-between gap-1 shrink-0 z-20">
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="prevPageBtn" type="button" class="tap-btn app-elevated border" title="Bagian sebelumnya">
+          <i data-lucide="chevron-left" class="w-4 h-4"></i>
+        </button>
+        <button id="pageJumpTrigger" type="button" class="tap-btn px-2 app-elevated border text-xs font-semibold tabular-nums" title="Lompat ke bagian / halaman">
+          <span id="currentPageNum">1</span>
+          <span class="text-muted mx-0.5">/</span>
+          <span id="totalPagesNum">1</span>
+        </button>
+        <button id="nextPageBtn" type="button" class="tap-btn app-elevated border" title="Bagian berikutnya">
+          <i data-lucide="chevron-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="immersiveBtn" type="button" class="tap-btn app-elevated border" title="Layar Penuh (Ketuk komik untuk keluar)">
+          <i data-lucide="maximize" class="w-4 h-4"></i>
+        </button>
+        <button id="zoomOutBtn" type="button" class="tap-btn app-elevated border" title="Perkecil">
+          <i data-lucide="zoom-out" class="w-4 h-4"></i>
+        </button>
+        <button id="zoomResetBtn" type="button" class="tap-btn px-1.5 app-elevated border text-[11px] font-semibold tabular-nums min-w-[44px]" title="Reset ukuran 100%">
+          100%
+        </button>
+        <button id="zoomInBtn" type="button" class="tap-btn app-elevated border" title="Perbesar">
+          <i data-lucide="zoom-in" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Jump to Page / Image Modal -->
+  <div id="jumpModal" class="hidden fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
+    <div class="app-surface border rounded-2xl w-full max-w-xs p-4 shadow-xl">
+      <div class="flex items-center justify-between mb-3">
+        <h2 id="jumpModalTitle" class="text-sm font-bold">Lompat ke Bagian / Halaman</h2>
+        <button id="closeJumpModalBtn" type="button" class="tap-btn w-8 h-8">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="flex items-center gap-2 mb-3">
+        <input id="jumpPageInput" type="number" min="1" value="1" class="w-full px-3 py-2.5 rounded-xl app-elevated border text-sm font-semibold text-center focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <span id="jumpMaxLabel" class="text-xs text-muted shrink-0">/ 1</span>
+      </div>
+      <input id="jumpPageSlider" type="range" min="1" max="1" value="1" class="w-full accent-blue-600 mb-4" />
+      <button id="confirmJumpBtn" type="button" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">
+        Buka Sekarang
+      </button>
+    </div>
+  </div>
+
+  <!-- Synced Image Gallery Drawer -->
+  <div id="galleryModal" class="hidden fixed inset-0 z-30 bg-black/65 flex flex-col justify-end sm:justify-center sm:items-center sm:p-4">
+    <div class="app-surface border w-full sm:max-w-2xl h-[84vh] sm:h-[80vh] rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0" style="border-color: var(--border-color);">
+        <div>
+          <h2 class="text-sm font-bold flex items-center gap-1.5">
+            <i data-lucide="images" class="w-4 h-4 text-blue-500"></i>
+            <span>Daftar Gambar Tersambung</span>
+          </h2>
+          <p id="gallerySubtitle" class="text-[11px] text-muted">Seluruh gambar komik utuh, menyatu & bebas logo</p>
+        </div>
+        <button id="closeGalleryBtn" type="button" class="tap-btn app-elevated border">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="galleryGrid" class="flex-1 overflow-y-auto p-3 grid grid-cols-2 sm:grid-cols-3 gap-3 content-start"></div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Uncropped Image Lightbox -->
+  <div id="lightboxModal" class="hidden fixed inset-0 z-50 bg-black/95 text-white flex flex-col">
+    <div class="px-3 py-2.5 flex items-center justify-between gap-2 bg-black/60 shrink-0">
+      <div class="min-w-0">
+        <p id="lightboxTitle" class="text-sm font-semibold truncate">Gambar 1</p>
+        <p id="lightboxMeta" class="text-[11px] text-slate-300 truncate">Utuh 100% • Tanpa Terpotong</p>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="lightboxZoomBtn" type="button" class="tap-btn px-2.5 bg-white/10 hover:bg-white/20 text-xs font-semibold gap-1">
+          <i data-lucide="zoom-in" class="w-4 h-4"></i>
+          <span id="lightboxZoomLabel">1x</span>
+        </button>
+        <button id="lightboxCloseBtn" type="button" class="tap-btn bg-white/10 hover:bg-white/20">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+
+    <div id="lightboxStage" class="flex-1 overflow-auto flex items-center justify-center p-2">
+      <img id="lightboxImg" src="" alt="Pratinjau gambar utuh" class="max-w-full max-h-full object-contain transition-transform duration-200 select-none" />
+    </div>
+
+    <div class="px-3 py-3 safe-bottom bg-black/70 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-1.5">
+        <button id="lightboxPrevBtn" type="button" class="tap-btn bg-white/10 hover:bg-white/20">
+          <i data-lucide="chevron-left" class="w-5 h-5"></i>
+        </button>
+        <button id="lightboxNextBtn" type="button" class="tap-btn bg-white/10 hover:bg-white/20">
+          <i data-lucide="chevron-right" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="lightboxGoPageBtn" type="button" class="tap-btn px-3 bg-white/15 hover:bg-white/25 text-xs font-semibold gap-1.5">
+          <i data-lucide="corner-up-left" class="w-4 h-4"></i>
+          <span>Ke Posisi</span>
+        </button>
+        <button id="lightboxSaveBtn" type="button" class="tap-btn px-3 bg-blue-600 hover:bg-blue-700 text-xs font-semibold gap-1.5">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>Simpan PNG</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastEl" class="pointer-events-none fixed left-1/2 -translate-x-1/2 bottom-20 z-50 px-4 py-2 rounded-full bg-slate-900/95 text-white text-xs font-medium shadow-lg opacity-0 transition-opacity duration-200 whitespace-nowrap max-w-[90vw] truncate border border-white/10"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      if (window.pdfjsLib) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+
+      const state = {
+        pdfDoc: null,
+        engine: 'pdfjs',
+        fallbackPages: [],
+        fileName: 'Contoh_Komik_Webtoon_Rapi.pdf',
+        totalPages: 0,
+        currentIndex: 1,
+        viewMode: 'stitch',      // 'stitch' | 'crop-page' | 'single'
+        autoTrimEdges: true,
+        zoom: 1.0,
+        theme: 'dark',
+        immersive: false,
+        extractedImages: [],     // { id, pageNum, width, height, canvas, dataUrl, label, bottomIsWhite }
+        stitchedChunks: [],      // Live canvas chunks for zero-seam rendering
+        seenHashes: new Set(),
+        widthCounts: new Map(),
+        dominantWidth: 0,
+        lightboxIndex: 0,
+        lightboxZoomed: false,
+        renderedPages: new Map(),
+        renderGeneration: 0,
+        observer: null,
+        isSyncingImages: false
+      };
+
+      const els = {
+        fileNameLabel: document.getElementById('fileNameLabel'),
+        pdfFileInput: document.getElementById('pdfFileInput'),
+        openPdfBtn: document.getElementById('openPdfBtn'),
+        openGalleryBtn: document.getElementById('openGalleryBtn'),
+        imageCountBadge: document.getElementById('imageCountBadge'),
+        themeBtn: document.getElementById('themeBtn'),
+        themeIcon: document.getElementById('themeIcon'),
+        modeStitchBtn: document.getElementById('modeStitchBtn'),
+        modeCropPageBtn: document.getElementById('modeCropPageBtn'),
+        modeSingleBtn: document.getElementById('modeSingleBtn'),
+        trimEdgeToggleBtn: document.getElementById('trimEdgeToggleBtn'),
+        readerViewport: document.getElementById('readerViewport'),
+        syncProgressBar: document.getElementById('syncProgressBar'),
+        syncProgressText: document.getElementById('syncProgressText'),
+        syncProgressCount: document.getElementById('syncProgressCount'),
+        loadingBanner: document.getElementById('loadingBanner'),
+        loadingText: document.getElementById('loadingText'),
+        errorBanner: document.getElementById('errorBanner'),
+        errorText: document.getElementById('errorText'),
+        retrySampleBtn: document.getElementById('retrySampleBtn'),
+        pagesContainer: document.getElementById('pagesContainer'),
+        prevPageBtn: document.getElementById('prevPageBtn'),
+        nextPageBtn: document.getElementById('nextPageBtn'),
+        pageJumpTrigger: document.getElementById('pageJumpTrigger'),
+        currentPageNum: document.getElementById('currentPageNum'),
+        totalPagesNum: document.getElementById('totalPagesNum'),
+        immersiveBtn: document.getElementById('immersiveBtn'),
+        zoomOutBtn: document.getElementById('zoomOutBtn'),
+        zoomResetBtn: document.getElementById('zoomResetBtn'),
+        zoomInBtn: document.getElementById('zoomInBtn'),
+        jumpModal: document.getElementById('jumpModal'),
+        jumpModalTitle: document.getElementById('jumpModalTitle'),
+        closeJumpModalBtn: document.getElementById('closeJumpModalBtn'),
+        jumpPageInput: document.getElementById('jumpPageInput'),
+        jumpMaxLabel: document.getElementById('jumpMaxLabel'),
+        jumpPageSlider: document.getElementById('jumpPageSlider'),
+        confirmJumpBtn: document.getElementById('confirmJumpBtn'),
+        galleryModal: document.getElementById('galleryModal'),
+        closeGalleryBtn: document.getElementById('closeGalleryBtn'),
+        gallerySubtitle: document.getElementById('gallerySubtitle'),
+        galleryGrid: document.getElementById('galleryGrid'),
+        lightboxModal: document.getElementById('lightboxModal'),
+        lightboxTitle: document.getElementById('lightboxTitle'),
+        lightboxMeta: document.getElementById('lightboxMeta'),
+        lightboxZoomBtn: document.getElementById('lightboxZoomBtn'),
+        lightboxZoomLabel: document.getElementById('lightboxZoomLabel'),
+        lightboxCloseBtn: document.getElementById('lightboxCloseBtn'),
+        lightboxImg: document.getElementById('lightboxImg'),
+        lightboxPrevBtn: document.getElementById('lightboxPrevBtn'),
+        lightboxNextBtn: document.getElementById('lightboxNextBtn'),
+        lightboxGoPageBtn: document.getElementById('lightboxGoPageBtn'),
+        lightboxSaveBtn: document.getElementById('lightboxSaveBtn'),
+        toastEl: document.getElementById('toastEl')
+      };
+
+      let toastTimer = null;
+      function showToast(msg) {
+        els.toastEl.textContent = msg;
+        els.toastEl.classList.remove('opacity-0');
+        els.toastEl.classList.add('opacity-100');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          els.toastEl.classList.remove('opacity-100');
+          els.toastEl.classList.add('opacity-0');
+        }, 2100);
+      }
+
+      function applyTheme(theme) {
+        state.theme = theme;
+        document.body.setAttribute('data-theme', theme);
+        const iconName = theme === 'dark' ? 'moon' : theme === 'sepia' ? 'book-open' : 'sun';
+        els.themeIcon.setAttribute('data-lucide', iconName);
+        if (window.lucide) lucide.createIcons();
+        try {
+          localStorage.setItem('pdf_komik_theme', theme);
+        } catch (e) {}
+      }
+
+      function cycleTheme() {
+        const order = ['dark', 'light', 'sepia'];
+        const labels = { dark: 'Tema Gelap (AMOLED)', light: 'Tema Terang', sepia: 'Tema Sepia' };
+        const next = order[(order.indexOf(state.theme) + 1) % order.length];
+        applyTheme(next);
+        showToast(labels[next]);
+      }
+
+      function toggleImmersive(forceState) {
+        state.immersive = typeof forceState === 'boolean' ? forceState : !state.immersive;
+        document.body.classList.toggle('immersive-mode', state.immersive);
+        if (state.immersive) {
+          showToast('Layar penuh • Ketuk komik untuk kembali');
+        }
+      }
+
+      function getActiveTotalItems() {
+        if (state.viewMode === 'stitch') {
+          return Math.max(1, state.stitchedChunks.length || state.extractedImages.length);
+        }
+        return state.totalPages || 1;
+      }
+
+      function updateModeButtons() {
+        const activeCls = ['bg-blue-600', 'text-white', 'font-semibold'];
+        const inactiveCls = ['app-elevated', 'border', 'font-medium'];
+        const setBtn = (btn, active) => {
+          btn.classList.remove(...activeCls, ...inactiveCls);
+          btn.classList.add(...(active ? activeCls : inactiveCls));
+        };
+        setBtn(els.modeStitchBtn, state.viewMode === 'stitch');
+        setBtn(els.modeCropPageBtn, state.viewMode === 'crop-page');
+        setBtn(els.modeSingleBtn, state.viewMode === 'single');
+
+        els.trimEdgeToggleBtn.classList.remove('bg-emerald-600', 'text-white', 'app-elevated', 'border');
+        if (state.autoTrimEdges) {
+          els.trimEdgeToggleBtn.classList.add('bg-emerald-600', 'text-white');
+        } else {
+          els.trimEdgeToggleBtn.classList.add('app-elevated', 'border');
+        }
+        els.zoomResetBtn.textContent = Math.round(state.zoom * 100) + '%';
+      }
+
+      function updatePageIndicators() {
+        const total = getActiveTotalItems();
+        const cur = Math.max(1, Math.min(state.currentIndex || 1, total));
+        state.currentIndex = cur;
+        els.currentPageNum.textContent = String(cur);
+        els.totalPagesNum.textContent = String(total);
+        els.prevPageBtn.disabled = cur <= 1;
+        els.nextPageBtn.disabled = cur >= total;
+        els.prevPageBtn.style.opacity = cur <= 1 ? '0.45' : '1';
+        els.nextPageBtn.style.opacity = cur >= total ? '0.45' : '1';
+      }
+
+      // =========================================================================
+      // Pixel-Exact Seam Line Remover (Detects BOTH White/Light AND Dark/Gray Edge Lines!)
+      // =========================================================================
+      function isRowMostlyUniform(data, width, y, refR, refG, refB, tolerance = 18) {
+        const rowOffset = y * width * 4;
+        let diffPixels = 0;
+        const step = Math.max(1, Math.floor(width / 160));
+        const sampled = Math.ceil(width / step);
+        for (let x = 0; x < width; x += step) {
+          const i = rowOffset + x * 4;
+          if (
+            Math.abs(data[i] - refR) > tolerance ||
+            Math.abs(data[i + 1] - refG) > tolerance ||
+            Math.abs(data[i + 2] - refB) > tolerance
+          ) {
+            diffPixels++;
+          }
+        }
+        return diffPixels / sampled < 0.01;
+      }
+
+      function isCanvasMostlyBlank(canvas) {
+        const w = canvas.width;
+        const h = canvas.height;
+        if (w < 10 || h < 10) return true;
+        const sample = document.createElement('canvas');
+        sample.width = 24;
+        sample.height = 24;
+        const sctx = sample.getContext('2d', { willReadFrequently: true });
+        sctx.drawImage(canvas, 0, 0, 24, 24);
+        const d = sctx.getImageData(0, 0, 24, 24).data;
+        const r0 = d[0], g0 = d[1], b0 = d[2];
+        let diff = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (Math.abs(d[i] - r0) > 14 || Math.abs(d[i + 1] - g0) > 14 || Math.abs(d[i + 2] - b0) > 14) {
+            diff++;
+          }
+        }
+        return diff < 4;
+      }
+
+      function isBottomRowPureWhite(canvas) {
+        const w = canvas.width;
+        const h = canvas.height;
+        if (w < 10 || h < 2) return true;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const row = ctx.getImageData(0, h - 1, w, 1).data;
+        let nonWhite = 0;
+        const step = Math.max(1, Math.floor(w / 100));
+        const sampled = Math.ceil(w / step);
+        for (let x = 0; x < w; x += step) {
+          const i = x * 4;
+          if (row[i] < 242 || row[i + 1] < 242 || row[i + 2] < 242) nonWhite++;
+        }
+        return nonWhite / sampled < 0.02;
+      }
+
+      // Trims ONLY 1-6px white/washed/gray border artifacts at the very top/bottom edge of a slice
+      // when that edge cuts through active artwork (never trims intentional white space between panels!).
+      function trimActivePanelEdgeBorder(canvas) {
+        const w = canvas.width;
+        const h = canvas.height;
+        if (w < 40 || h < 30) return canvas;
+
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const d = ctx.getImageData(0, 0, w, h).data;
+        const step = Math.max(1, Math.floor(w / 140));
+
+        const checkEdgeRowAgainstRef = (y, refY) => {
+          let artCols = 0;
+          let washedCols = 0;
+          let darkCols = 0;
+          let sampled = 0;
+          for (let x = 0; x < w; x += step) {
+            const i1 = (y * w + x) * 4;
+            const i2 = (refY * w + x) * 4;
+            const lum1 = (d[i1] + d[i1 + 1] + d[i1 + 2]) / 3;
+            const lum2 = (d[i2] + d[i2 + 1] + d[i2 + 2]) / 3;
+            sampled++;
+            if (lum2 < 236) {
+              artCols++;
+              // Edge pixel is noticeably washed toward white or is pure white while interior has art
+              if (lum1 - lum2 > 6 || (lum1 > 240 && lum2 < 228)) washedCols++;
+              else if (lum2 - lum1 > 10) darkCols++;
+            }
+          }
+          // If the interior reference row has no artwork (white gutter), do NOT trim!
+          if (artCols / sampled < 0.08) return false;
+          return (washedCols / artCols > 0.42) || (darkCols / artCols > 0.50);
+        };
+
+        let topTrim = 0;
+        for (let y = 0; y < 6; y++) {
+          if (checkEdgeRowAgainstRef(y, 7)) topTrim = y + 1;
+          else break;
+        }
+
+        let bottomTrim = 0;
+        for (let y = h - 1; y >= h - 6; y--) {
+          if (checkEdgeRowAgainstRef(y, h - 8)) bottomTrim = h - y;
+          else break;
+        }
+
+        if (topTrim === 0 && bottomTrim === 0) return canvas;
+
+        const outH = Math.max(12, h - topTrim - bottomTrim);
+        const out = document.createElement('canvas');
+        out.width = w;
+        out.height = outH;
+        const outCtx = out.getContext('2d', { alpha: false });
+        outCtx.fillStyle = '#ffffff';
+        outCtx.fillRect(0, 0, w, outH);
+        outCtx.drawImage(canvas, 0, topTrim, w, outH, 0, 0, w, outH);
+        return out;
+      }
+
+      // Removes BOTH bright/white AND dark/gray 1-4px edge seam artifacts at top & bottom of each slice
+      // while NEVER modifying width (preserves 100% horizontal alignment!)
+      function stripEdgeSeamLines(canvas) {
+        const w = canvas.width;
+        const h = canvas.height;
+        if (w < 40 || h < 24) return canvas;
+
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const d = ctx.getImageData(0, 0, w, h).data;
+
+        const isSeamArtifactRow = (y, refY) => {
+          if (y < 0 || y >= h || refY < 0 || refY >= h) return false;
+          const step = Math.max(1, Math.floor(w / 120));
+          let artPixels = 0;
+          let brighterOnArt = 0;
+          let darkerOnArt = 0;
+          let totalDiff = 0;
+          let sampled = 0;
+
+          for (let x = 0; x < w; x += step) {
+            const i1 = (y * w + x) * 4;
+            const i2 = (refY * w + x) * 4;
+            const lum1 = (d[i1] + d[i1 + 1] + d[i1 + 2]) / 3;
+            const lum2 = (d[i2] + d[i2 + 1] + d[i2 + 2]) / 3;
+            const delta = lum1 - lum2;
+            if (Math.abs(delta) > 8) totalDiff++;
+
+            // Focus on pixels where the interior row has real non-white comic artwork!
+            if (lum2 < 238) {
+              artPixels++;
+              if (delta > 8) brighterOnArt++;      // Catches 1-2px white/washed-out seam lines!
+              else if (delta < -8) darkerOnArt++;  // Catches 1-2px gray/dark seam lines!
+            }
+            sampled++;
+          }
+
+          // If artwork exists right next to the edge and the edge row is uniformly washed brighter OR darker across the artwork
+          if (artPixels >= 8) {
+            if (brighterOnArt / artPixels > 0.55) return true;
+            if (darkerOnArt / artPixels > 0.55) return true;
+          }
+
+          // Also catch full-width gray/dark hairline spanning across white outer margins
+          const marginW = Math.max(4, Math.floor(w * 0.05));
+          let leftDiff = 0, rightDiff = 0;
+          for (let x = 0; x < marginW; x++) {
+            const l1 = (d[(y * w + x) * 4] + d[(y * w + x) * 4 + 1] + d[(y * w + x) * 4 + 2]) / 3;
+            const l2 = (d[(refY * w + x) * 4] + d[(refY * w + x) * 4 + 1] + d[(refY * w + x) * 4 + 2]) / 3;
+            if (Math.abs(l1 - l2) > 8) leftDiff++;
+
+            const rx = w - 1 - x;
+            const r1 = (d[(y * w + rx) * 4] + d[(y * w + rx) * 4 + 1] + d[(y * w + rx) * 4 + 2]) / 3;
+            const r2 = (d[(refY * w + rx) * 4] + d[(refY * w + rx) * 4 + 1] + d[(refY * w + rx) * 4 + 2]) / 3;
+            if (Math.abs(r1 - r2) > 8) rightDiff++;
+          }
+          if (leftDiff / marginW > 0.6 && rightDiff / marginW > 0.6 && totalDiff / sampled > 0.4) {
+            return true;
+          }
+          return false;
+        };
+
+        let topTrim = 0;
+        for (let y = 0; y < 4; y++) {
+          if (isSeamArtifactRow(y, Math.min(h - 1, y + 3))) topTrim = y + 1;
+          else break;
+        }
+
+        let bottomTrim = 0;
+        for (let y = h - 1; y >= h - 4; y--) {
+          if (isSeamArtifactRow(y, Math.max(0, y - 3))) bottomTrim = h - y;
+          else break;
+        }
+
+        // Always shave 1px from extreme top/bottom if artwork touches the cut boundary
+        // (eliminates 1px JPEG/PDF anti-aliasing halo that causes white hairlines on Android!)
+        if (topTrim === 0 && !isRowMostlyUniform(d, w, 0, 255, 255, 255, 14)) {
+          topTrim = 1;
+        }
+        if (bottomTrim === 0 && !isRowMostlyUniform(d, w, h - 1, 255, 255, 255, 14)) {
+          bottomTrim = 1;
+        }
+
+        if (topTrim === 0 && bottomTrim === 0) return canvas;
+
+        const outH = Math.max(10, h - topTrim - bottomTrim);
+        const out = document.createElement('canvas');
+        out.width = w;
+        out.height = outH;
+        const outCtx = out.getContext('2d', { alpha: false });
+        outCtx.fillStyle = '#ffffff';
+        outCtx.fillRect(0, 0, w, outH);
+        outCtx.drawImage(canvas, 0, topTrim, w, outH, 0, 0, w, outH);
+        return out;
+      }
+
+      // Vertical-ONLY crop for PDF pages (Potong Margin mode)
+      function autoCropPageVerticalOnly(srcCanvas, removeIsolatedHeaderFooter = true) {
+        const w = srcCanvas.width;
+        const h = srcCanvas.height;
+        if (w < 40 || h < 40) return srcCanvas;
+
+        const ctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+
+        const refR = data[0];
+        const refG = data[1];
+        const refB = data[2];
+        const isLightBg = refR > 235 && refG > 235 && refB > 235;
+        const isDarkBg = refR < 20 && refG < 20 && refB < 20;
+        if (!isLightBg && !isDarkBg) return stripEdgeSeamLines(srcCanvas);
+
+        const rowIsEmpty = new Uint8Array(h);
+        for (let y = 0; y < h; y++) {
+          rowIsEmpty[y] = isRowMostlyUniform(data, w, y, refR, refG, refB) ? 1 : 0;
+        }
+
+        const bands = [];
+        let inBand = false;
+        let bandStart = 0;
+        for (let y = 0; y < h; y++) {
+          if (!rowIsEmpty[y] && !inBand) {
+            inBand = true;
+            bandStart = y;
+          } else if (rowIsEmpty[y] && inBand) {
+            inBand = false;
+            bands.push({ top: bandStart, bottom: y - 1, height: y - bandStart });
+          }
+        }
+        if (inBand) {
+          bands.push({ top: bandStart, bottom: h - 1, height: h - bandStart });
+        }
+        if (bands.length === 0) return srcCanvas;
+
+        let filtered = bands;
+        if (removeIsolatedHeaderFooter && bands.length > 1) {
+          const maxThin = Math.max(24, Math.floor(h * 0.045));
+          const minGap = Math.max(8, Math.floor(h * 0.012));
+
+          if (
+            filtered.length > 1 &&
+            filtered[0].height <= maxThin &&
+            filtered[1].top - filtered[0].bottom >= minGap
+          ) {
+            filtered = filtered.slice(1);
+          }
+
+          while (
+            filtered.length > 1 &&
+            filtered[filtered.length - 1].height <= maxThin &&
+            filtered[filtered.length - 1].top - filtered[filtered.length - 2].bottom >= minGap
+          ) {
+            filtered = filtered.slice(0, -1);
+          }
+        }
+
+        const cropTop = filtered[0].top;
+        const cropBottom = filtered[filtered.length - 1].bottom;
+        const outH = Math.max(20, cropBottom - cropTop + 1);
+        if (outH >= h - 4) return stripEdgeSeamLines(srcCanvas);
+
+        const out = document.createElement('canvas');
+        out.width = w;
+        out.height = outH;
+        const outCtx = out.getContext('2d', { alpha: false });
+        outCtx.fillStyle = '#ffffff';
+        outCtx.fillRect(0, 0, w, outH);
+        outCtx.drawImage(srcCanvas, 0, cropTop, w, outH, 0, 0, w, outH);
+        return stripEdgeSeamLines(out);
+      }
+
+      function computeImageHash(canvas) {
+        const w = canvas.width;
+        const h = canvas.height;
+        const sample = document.createElement('canvas');
+        sample.width = 16;
+        sample.height = 16;
+        const sctx = sample.getContext('2d', { willReadFrequently: true });
+        sctx.drawImage(canvas, 0, 0, 16, 16);
+        const d = sctx.getImageData(0, 0, 16, 16).data;
+        let hash = `${w}x${h}_`;
+        for (let i = 0; i < d.length; i += 16) {
+          const lum = (d[i] + d[i + 1] + d[i + 2]) >> 4;
+          hash += lum.toString(16);
+        }
+        return hash;
+      }
+
+      function recordWidthAndCheckLogo(width, height) {
+        if (!state.autoTrimEdges) return false;
+        const bucket = Math.round(width / 16) * 16;
+        state.widthCounts.set(bucket, (state.widthCounts.get(bucket) || 0) + 1);
+
+        let bestW = state.dominantWidth;
+        let bestCount = 0;
+        for (const [wKey, cnt] of state.widthCounts.entries()) {
+          if (wKey >= 360 && cnt > bestCount) {
+            bestCount = cnt;
+            bestW = wKey;
+          }
+        }
+        if (bestCount >= 3) {
+          state.dominantWidth = bestW;
+        }
+
+        if (state.dominantWidth >= 360 && width < state.dominantWidth * 0.68) {
+          return true;
+        }
+        if (height < 65 && width < 480) {
+          return true;
+        }
+        return false;
+      }
+
+      // =========================================================================
+      // True Pixel-to-Pixel Canvas Chunk Stitcher (Zero Hairline Seams on Android!)
+      // =========================================================================
+      // Heals 1-2px white or gray horizontal seam artifacts IN-PLACE via linear interpolation
+      // without deleting any pixel rows, so diagonal lines, hair, and panel borders never kink!
+      function healCanvasSeamsInPlace(ctx, w, h, seamYs) {
+        for (const seamY of seamYs) {
+          if (seamY < 3 || seamY > h - 4) continue;
+          const bandTop = seamY - 3;
+          const bandH = 6; // rows: seamY-3, seamY-2, seamY-1, seamY, seamY+1, seamY+2
+          const imgData = ctx.getImageData(0, bandTop, w, bandH);
+          const d = imgData.data;
+
+          const rowLum = (rowIdx, x) => {
+            const i = (rowIdx * w + x) * 4;
+            return (d[i] + d[i + 1] + d[i + 2]) / 3;
+          };
+
+          const isRowArtifact = (rowIdx, refAbove, refBelow) => {
+            const step = Math.max(1, Math.floor(w / 140));
+            let artSamples = 0;
+            let brighter = 0;
+            let darker = 0;
+            for (let x = 0; x < w; x += step) {
+              const la = rowLum(refAbove, x);
+              const lb = rowLum(refBelow, x);
+              const expected = (la + lb) * 0.5;
+              const actual = rowLum(rowIdx, x);
+              if (expected < 238) {
+                artSamples++;
+                if (actual - expected > 7) brighter++;
+                else if (expected - actual > 7) darker++;
+              }
+            }
+            if (artSamples < 6) return false;
+            return (brighter / artSamples > 0.45) || (darker / artSamples > 0.45);
+          };
+
+          // ALWAYS heal the exact 2px join (rows 2 & 3 = seamY-1 & seamY) so no white/gray hairline
+          // ever survives even on pale pastel artwork; expand to 1 or 4 if halo is thicker.
+          const bad1 = isRowArtifact(1, 0, 5); // seamY - 2
+          const bad4 = isRowArtifact(4, 0, 5); // seamY + 1
+
+          const cleanTop = bad1 ? 0 : 1;
+          const cleanBot = bad4 ? 5 : 4;
+          const span = cleanBot - cleanTop;
+
+          for (let r = cleanTop + 1; r < cleanBot; r++) {
+            const t = (r - cleanTop) / span;
+            const invT = 1 - t;
+            const dstOff = r * w * 4;
+            const topOff = cleanTop * w * 4;
+            const botOff = cleanBot * w * 4;
+            for (let x = 0; x < w; x++) {
+              const p = x * 4;
+              d[dstOff + p]     = Math.round(d[topOff + p] * invT + d[botOff + p] * t);
+              d[dstOff + p + 1] = Math.round(d[topOff + p + 1] * invT + d[botOff + p + 1] * t);
+              d[dstOff + p + 2] = Math.round(d[topOff + p + 2] * invT + d[botOff + p + 2] * t);
+              d[dstOff + p + 3] = 255;
+            }
+          }
+          ctx.putImageData(imgData, 0, bandTop);
+        }
+      }
+
+      function buildStitchedCanvasChunks(items) {
+        const chunks = [];
+        if (items.length === 0) return chunks;
+
+        const MAX_CHUNK_H = 3400; // Safe max GPU texture height on all Android phones
+        let group = [];
+        let groupW = 0;
+        let groupH = 0;
+
+        const flushGroup = () => {
+          if (group.length === 0) return;
+          const out = document.createElement('canvas');
+          out.width = groupW;
+          out.height = groupH;
+          const ctx = out.getContext('2d', { alpha: false, willReadFrequently: true });
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, groupW, groupH);
+          let y = 0;
+          const seamYs = [];
+          for (let idxG = 0; idxG < group.length; idxG++) {
+            const it = group[idxG];
+            const drawH = it.width === groupW ? it.height : Math.round((it.height / it.width) * groupW);
+            ctx.drawImage(it.canvas, 0, y, groupW, drawH);
+            if (idxG > 0) seamYs.push(y);
+            y += drawH;
+          }
+          if (state.autoTrimEdges && seamYs.length > 0) {
+            healCanvasSeamsInPlace(ctx, groupW, groupH, seamYs);
+          }
+          chunks.push({
+            canvas: out,
+            startItemIdx: group[0].itemIndex,
+            endItemIdx: group[group.length - 1].itemIndex
+          });
+          group = [];
+          groupW = 0;
+          groupH = 0;
+        };
+
+        items.forEach((it, idx) => {
+          it.itemIndex = idx + 1;
+          const targetW = groupW || it.width;
+          const scaledH = it.width === targetW ? it.height : Math.round((it.height / it.width) * targetW);
+
+          // Break into a new chunk ONLY if we exceeded height limit (preferring white-gutter boundaries!)
+          const prevEndedWhite = group.length > 0 && group[group.length - 1].bottomIsWhite;
+          if (
+            group.length > 0 &&
+            ((groupH + scaledH > MAX_CHUNK_H && prevEndedWhite) || groupH + scaledH > MAX_CHUNK_H + 1400)
+          ) {
+            flushGroup();
+          }
+
+          if (group.length === 0) {
+            groupW = it.width;
+            groupH = 0;
+          }
+          const finalH = it.width === groupW ? it.height : Math.round((it.height / it.width) * groupW);
+          group.push(it);
+          groupH += finalH;
+        });
+
+        flushGroup();
+        return chunks;
+      }
+
+      // =========================================================================
+      // Sample Seamless Comic Demo
+      // =========================================================================
+      function createSampleComicStrips() {
+        const fullW = 720;
+        const panelH = 440;
+        const totalH = panelH * 3;
+        const master = document.createElement('canvas');
+        master.width = fullW;
+        master.height = totalH;
+        const ctx = master.getContext('2d');
+
+        const bg = ctx.createLinearGradient(0, 0, 0, totalH);
+        bg.addColorStop(0, '#dbeafe');
+        bg.addColorStop(0.32, '#fce7f3');
+        bg.addColorStop(0.65, '#312e81');
+        bg.addColorStop(1, '#0f172a');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, fullW, totalH);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(36, 36, fullW - 72, 620);
+        const p1Grad = ctx.createLinearGradient(36, 36, 36, 656);
+        p1Grad.addColorStop(0, '#e0f2fe');
+        p1Grad.addColorStop(1, '#fef3c7');
+        ctx.fillStyle = p1Grad;
+        ctx.fillRect(46, 46, fullW - 92, 600);
+
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(360, 355, 115, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff7ed';
+        ctx.beginPath();
+        ctx.arc(360, 370, 86, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#2563eb';
+        ctx.beginPath();
+        ctx.ellipse(326, 368, 16, 22, 0, 0, Math.PI * 2);
+        ctx.ellipse(394, 368, 16, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(321, 360, 6, 0, Math.PI * 2);
+        ctx.arc(389, 360, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#14b8a6';
+        ctx.beginPath();
+        ctx.moveTo(360, 456);
+        ctx.lineTo(295, 425);
+        ctx.lineTo(295, 488);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(360, 456);
+        ctx.lineTo(425, 425);
+        ctx.lineTo(425, 488);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#0d9488';
+        ctx.beginPath();
+        ctx.arc(360, 456, 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fefce8';
+        ctx.beginPath();
+        ctx.moveTo(210, 646);
+        ctx.quadraticCurveTo(250, 472, 360, 472);
+        ctx.quadraticCurveTo(470, 472, 510, 646);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(46, 46, fullW - 92, 600);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(215, 160, 148, 72, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '700 20px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('100% menyatu mulus', 215, 148);
+        ctx.fillText('tanpa garis putih!', 215, 176);
+
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fillRect(46, 700, fullW - 92, 560);
+        const moonGrad = ctx.createRadialGradient(360, 910, 20, 360, 910, 180);
+        moonGrad.addColorStop(0, '#fef08a');
+        moonGrad.addColorStop(0.5, 'rgba(254, 240, 138, 0.35)');
+        moonGrad.addColorStop(1, 'rgba(30, 27, 75, 0)');
+        ctx.fillStyle = moonGrad;
+        ctx.fillRect(46, 700, fullW - 92, 560);
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath();
+        ctx.arc(360, 910, 74, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(46, 700, fullW - 92, 560);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 22px Inter, sans-serif';
+        ctx.fillText('Ketuk "Buka" di atas untuk memuat PDF komik Anda', 360, 1170);
+        ctx.font = '400 16px Inter, sans-serif';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText('Potongan gambar dijahit langsung ke satu kanvas utuh', 360, 1208);
+
+        const strips = [];
+        for (let i = 0; i < 3; i++) {
+          const sc = document.createElement('canvas');
+          sc.width = fullW;
+          sc.height = panelH;
+          sc.getContext('2d').drawImage(master, 0, i * panelH, fullW, panelH, 0, 0, fullW, panelH);
+          const jpgUrl = sc.toDataURL('image/jpeg', 0.92);
+          const pngUrl = sc.toDataURL('image/png');
+          const bin = atob(jpgUrl.split(',')[1]);
+          const bytes = new Uint8Array(bin.length);
+          for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+          strips.push({ canvas: sc, width: fullW, height: panelH, jpeg: bytes, pngUrl });
+        }
+        return strips;
+      }
+
+      function buildSampleComicPdfBytes(strips) {
+        const enc = new TextEncoder();
+        const chunks = [];
+        let offset = 0;
+        const pushStr = (s) => {
+          const b = enc.encode(s);
+          chunks.push(b);
+          offset += b.length;
+        };
+        const pushBytes = (b) => {
+          chunks.push(b);
+          offset += b.length;
+        };
+        const offsets = {};
+        const startObj = (id) => {
+          offsets[id] = offset;
+          pushStr(`${id} 0 obj\n`);
+        };
+        const endObj = () => pushStr('endobj\n');
+
+        pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+
+        startObj(1);
+        pushStr('<< /Type /Catalog /Pages 2 0 R >>\n');
+        endObj();
+
+        startObj(2);
+        pushStr('<< /Type /Pages /Kids [3 0 R 6 0 R 9 0 R] /Count 3 >>\n');
+        endObj();
+
+        strips.forEach((st, idx) => {
+          const pageId = 3 + idx * 3;
+          const contentId = 4 + idx * 3;
+          const imgId = 5 + idx * 3;
+          const w = 595;
+          const h = Math.round((st.height / st.width) * w);
+
+          startObj(pageId);
+          pushStr(
+            `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h + 80}] ` +
+            `/Resources << /XObject << /Im1 ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>\n`
+          );
+          endObj();
+
+          const stream = `q ${w} 0 0 ${h} 0 40 cm /Im1 Do Q\n`;
+          const streamBytes = enc.encode(stream);
+          startObj(contentId);
+          pushStr(`<< /Length ${streamBytes.length} >>\nstream\n`);
+          pushBytes(streamBytes);
+          pushStr('\nendstream\n');
+          endObj();
+
+          startObj(imgId);
+          pushStr(
+            `<< /Type /XObject /Subtype /Image /Width ${st.width} /Height ${st.height} ` +
+            `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${st.jpeg.length} >>\nstream\n`
+          );
+          pushBytes(st.jpeg);
+          pushStr('\nendstream\n');
+          endObj();
+        });
+
+        const xrefStart = offset;
+        const maxId = 11;
+        pushStr(`xref\n0 ${maxId + 1}\n`);
+        pushStr('0000000000 65535 f \n');
+        for (let id = 1; id <= maxId; id++) {
+          pushStr(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`);
+        }
+        pushStr(`trailer\n<< /Size ${maxId + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+
+        const total = chunks.reduce((acc, b) => acc + b.length, 0);
+        const out = new Uint8Array(total);
+        let pos = 0;
+        for (const b of chunks) {
+          out.set(b, pos);
+          pos += b.length;
+        }
+        return out;
+      }
+
+      // =========================================================================
+      // Fallback Offline Loader
+      // =========================================================================
+      function loadFallbackSampleComic(strips) {
+        state.renderGeneration++;
+        state.engine = 'fallback-sample';
+        state.pdfDoc = null;
+        state.fileName = 'Contoh_Komik_Webtoon_Rapi.pdf';
+        state.totalPages = strips.length;
+        state.currentIndex = 1;
+        state.zoom = 1.0;
+        state.extractedImages = strips.map((st, idx) => ({
+          id: `sample_${idx + 1}`,
+          pageNum: idx + 1,
+          width: st.width,
+          height: st.height,
+          canvas: st.canvas,
+          dataUrl: st.pngUrl,
+          bottomIsWhite: false,
+          label: `Panel ${idx + 1}`
+        }));
+        state.fallbackPages = strips.map((st) => ({
+          canvas: st.canvas,
+          width: st.width,
+          height: st.height
+        }));
+
+        els.errorBanner.classList.add('hidden');
+        els.loadingBanner.classList.add('hidden');
+        els.syncProgressBar.classList.add('hidden');
+        els.fileNameLabel.textContent = `${state.fileName} • ${strips.length} panel menyatu`;
+        updateGalleryBadge();
+        updateModeButtons();
+        renderActiveView();
+      }
+
+      function extractJpegsFromPdfBinary(bytes) {
+        const imgs = [];
+        let i = 0;
+        while (i < bytes.length - 4) {
+          if (bytes[i] === 0xff && bytes[i + 1] === 0xd8 && bytes[i + 2] === 0xff) {
+            let end = -1;
+            for (let j = i + 3; j < bytes.length - 1; j++) {
+              if (bytes[j] === 0xff && bytes[j + 1] === 0xd9) {
+                end = j + 2;
+                break;
+              }
+            }
+            if (end > i + 1024) {
+              const slice = bytes.slice(i, end);
+              const blob = new Blob([slice], { type: 'image/jpeg' });
+              imgs.push(URL.createObjectURL(blob));
+              i = end;
+              continue;
+            }
+          }
+          i++;
+        }
+        return imgs;
+      }
+
+      async function loadFallbackBinaryPdf(bytes, name) {
+        state.renderGeneration++;
+        const urls = extractJpegsFromPdfBinary(bytes);
+        if (urls.length === 0) {
+          showError('Mode offline aktif dan tidak ditemukan gambar JPEG terpisah di file PDF ini.');
+          return;
+        }
+        state.engine = 'fallback-binary';
+        state.pdfDoc = null;
+        state.fileName = name;
+        state.extractedImages = [];
+        state.fallbackPages = [];
+        state.widthCounts = new Map();
+        state.dominantWidth = 0;
+
+        for (let idx = 0; idx < urls.length; idx++) {
+          const img = await new Promise((resolve) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = () => resolve(null);
+            el.src = urls[idx];
+          });
+          if (!img || img.naturalWidth < 140 || img.naturalHeight < 40) continue;
+          if (recordWidthAndCheckLogo(img.naturalWidth, img.naturalHeight)) continue;
+          let c = document.createElement('canvas');
+          c.width = img.naturalWidth;
+          c.height = img.naturalHeight;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0);
+          if (state.autoTrimEdges && isCanvasMostlyBlank(c)) continue;
+          if (state.autoTrimEdges) c = trimActivePanelEdgeBorder(c);
+
+          const itemNum = state.extractedImages.length + 1;
+          state.extractedImages.push({
+            id: `bin_${itemNum}`,
+            pageNum: itemNum,
+            width: c.width,
+            height: c.height,
+            canvas: c,
+            dataUrl: c.toDataURL('image/png'),
+            bottomIsWhite: isBottomRowPureWhite(c),
+            label: `Gambar ${itemNum}`
+          });
+          state.fallbackPages.push({ canvas: c, width: c.width, height: c.height });
+        }
+
+        state.totalPages = state.extractedImages.length;
+        state.currentIndex = 1;
+        state.zoom = 1.0;
+        els.errorBanner.classList.add('hidden');
+        els.loadingBanner.classList.add('hidden');
+        els.fileNameLabel.textContent = `${name} • ${state.extractedImages.length} gambar menyatu`;
+        updateGalleryBadge();
+        updateModeButtons();
+        renderActiveView();
+        showToast(`${state.extractedImages.length} gambar komik menyatu tanpa garis`);
+      }
+
+      // =========================================================================
+      // PDF.js Primary Engine: Y-Ordered, Logo-Filtered, Pixel-Fused Canvas Stitching
+      // =========================================================================
+      async function loadPdfFromBytes(bytes, name, isSample = false, sampleStrips = null) {
+        if (!window.pdfjsLib) {
+          if (isSample && sampleStrips) {
+            loadFallbackSampleComic(sampleStrips);
+          } else {
+            await loadFallbackBinaryPdf(bytes, name);
+          }
+          return;
+        }
+
+        state.renderGeneration++;
+        const gen = state.renderGeneration;
+
+        els.errorBanner.classList.add('hidden');
+        els.loadingBanner.classList.remove('hidden');
+        els.loadingText.textContent = `Membuka ${name}...`;
+        els.pagesContainer.innerHTML = '';
+
+        state.engine = 'pdfjs';
+        state.extractedImages = [];
+        state.stitchedChunks = [];
+        state.seenHashes = new Set();
+        state.widthCounts = new Map();
+        state.dominantWidth = 0;
+        state.renderedPages.clear();
+        updateGalleryBadge();
+
+        try {
+          const loadingTask = pdfjsLib.getDocument({ data: bytes });
+          const pdf = await loadingTask.promise;
+          if (gen !== state.renderGeneration) return;
+
+          state.pdfDoc = pdf;
+          state.fileName = name;
+          state.totalPages = pdf.numPages;
+          state.currentIndex = 1;
+          state.zoom = 1.0;
+
+          els.fileNameLabel.textContent = `${name} • ${pdf.numPages} hal.`;
+          els.loadingBanner.classList.add('hidden');
+
+          updateModeButtons();
+          updatePageIndicators();
+
+          if (state.viewMode === 'stitch') {
+            prepareStitchContainer();
+            await syncAllPdfImagesLive(gen);
+            if (gen === state.renderGeneration && state.extractedImages.length === 0) {
+              state.viewMode = 'crop-page';
+              updateModeButtons();
+              renderActiveView();
+              showToast('PDF berbasis halaman • Beralih ke Potong Margin');
+            }
+          } else {
+            renderActiveView();
+            syncAllPdfImagesLive(gen);
+          }
+        } catch (err) {
+          console.error(err);
+          if (isSample && sampleStrips) {
+            loadFallbackSampleComic(sampleStrips);
+          } else {
+            showError('File PDF tidak dapat dibaca atau rusak. Pastikan file berformat .pdf yang valid.');
+          }
+        }
+      }
+
+      function showError(msg) {
+        els.loadingBanner.classList.add('hidden');
+        els.syncProgressBar.classList.add('hidden');
+        els.errorText.textContent = msg;
+        els.errorBanner.classList.remove('hidden');
+      }
+
+      function imageObjToCanvas(imgObj) {
+        if (!imgObj) return null;
+        const w = imgObj.width;
+        const h = imgObj.height;
+        if (!w || !h || w < 140 || h < 40) return null;
+
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+
+        if (imgObj.bitmap) {
+          ctx.drawImage(imgObj.bitmap, 0, 0);
+          return c;
+        }
+        if (imgObj.data) {
+          const src = imgObj.data;
+          const imgData = ctx.createImageData(w, h);
+          const dst = imgData.data;
+          const px = w * h;
+          if (src.length === px * 4) {
+            for (let i = 0; i < src.length; i += 4) {
+              const a = src[i + 3] / 255;
+              dst[i] = Math.round(src[i] * a + 255 * (1 - a));
+              dst[i + 1] = Math.round(src[i + 1] * a + 255 * (1 - a));
+              dst[i + 2] = Math.round(src[i + 2] * a + 255 * (1 - a));
+              dst[i + 3] = 255;
+            }
+          } else if (src.length === px * 3) {
+            for (let i = 0, j = 0; i < src.length; i += 3, j += 4) {
+              dst[j] = src[i];
+              dst[j + 1] = src[i + 1];
+              dst[j + 2] = src[i + 2];
+              dst[j + 3] = 255;
+            }
+          } else if (src.length === px) {
+            for (let i = 0, j = 0; i < src.length; i++, j += 4) {
+              const v = src[i];
+              dst[j] = v;
+              dst[j + 1] = v;
+              dst[j + 2] = v;
+              dst[j + 3] = 255;
+            }
+          } else {
+            return null;
+          }
+          ctx.putImageData(imgData, 0, 0);
+          return c;
+        }
+        return null;
+      }
+
+      function resolvePdfObj(store, name) {
+        return new Promise((resolve) => {
+          const timer = setTimeout(() => resolve(null), 1500);
+          try {
+            if (store.has(name)) {
+              clearTimeout(timer);
+              resolve(store.get(name));
+              return;
+            }
+            store.get(name, (obj) => {
+              clearTimeout(timer);
+              resolve(obj);
+            });
+          } catch (e) {
+            clearTimeout(timer);
+            resolve(null);
+          }
+        });
+      }
+
+      function mulMat(m1, m2) {
+        return [
+          m1[0] * m2[0] + m1[2] * m2[1],
+          m1[1] * m2[0] + m1[3] * m2[1],
+          m1[0] * m2[2] + m1[2] * m2[3],
+          m1[1] * m2[2] + m1[3] * m2[3],
+          m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+          m1[1] * m2[4] + m1[3] * m2[5] + m1[5]
+        ];
+      }
+
+      async function extractImagesFromPage(page, pageNum) {
+        const opList = await page.getOperatorList();
+        const OPS = pdfjsLib.OPS;
+        const seenOnPage = new Set();
+        const candidates = [];
+
+        let ctm = [1, 0, 0, 1, 0, 0];
+        const stack = [];
+
+        for (let i = 0; i < opList.fnArray.length; i++) {
+          const fn = opList.fnArray[i];
+          const args = opList.argsArray[i];
+
+          if (fn === OPS.save) {
+            stack.push(ctm.slice());
+          } else if (fn === OPS.restore) {
+            if (stack.length > 0) ctm = stack.pop();
+          } else if (fn === OPS.transform && args && args.length === 6) {
+            ctm = mulMat(ctm, args);
+          } else if (
+            fn === OPS.paintImageXObject ||
+            fn === OPS.paintJpegXObject ||
+            fn === OPS.paintImageXObjectRepeat
+          ) {
+            const imgName = args[0];
+            if (!imgName || seenOnPage.has(imgName)) continue;
+            seenOnPage.add(imgName);
+            const topY = ctm[5] + Math.max(0, ctm[3]);
+            candidates.push({ type: 'xobj', key: imgName, topY, order: i });
+          } else if (fn === OPS.paintInlineImageXObject) {
+            const topY = ctm[5] + Math.max(0, ctm[3]);
+            candidates.push({ type: 'inline', key: `inline_${i}`, imgObj: args[0], topY, order: i });
+          }
+        }
+
+        candidates.sort((a, b) => (Math.abs(b.topY - a.topY) > 4 ? b.topY - a.topY : a.order - b.order));
+
+        const results = [];
+        for (const cand of candidates) {
+          let imgObj = cand.imgObj || null;
+          if (cand.type === 'xobj') {
+            const store = String(cand.key).startsWith('g_') ? page.commonObjs : page.objs;
+            imgObj = await resolvePdfObj(store, cand.key);
+          }
+          if (!imgObj) continue;
+
+          if (recordWidthAndCheckLogo(imgObj.width, imgObj.height)) continue;
+
+          let canvas = imageObjToCanvas(imgObj);
+          if (!canvas) continue;
+
+          if (state.autoTrimEdges && isCanvasMostlyBlank(canvas)) continue;
+
+          const hash = computeImageHash(canvas);
+          if (state.seenHashes.has(hash)) continue;
+          state.seenHashes.add(hash);
+
+          // Trim only 1-6px white/gray border padding where a cut crosses active artwork,
+          // then heal the remaining 2px join in-place during canvas stitching.
+          if (state.autoTrimEdges) {
+            canvas = trimActivePanelEdgeBorder(canvas);
+          }
+
+          results.push({
+            id: `p${pageNum}_${cand.key}`,
+            pageNum,
+            width: canvas.width,
+            height: canvas.height,
+            canvas,
+            dataUrl: null, // lazy-generated when opening gallery/lightbox to save Android RAM
+            bottomIsWhite: isBottomRowPureWhite(canvas),
+            label: `Gambar ${state.extractedImages.length + results.length + 1} (Hal. ${pageNum})`
+          });
+        }
+        return results;
+      }
+
+      function getItemDataUrl(item) {
+        if (!item.dataUrl && item.canvas) {
+          item.dataUrl = item.canvas.toDataURL('image/png');
+        }
+        return item.dataUrl || '';
+      }
+
+      function purgeStrayLogosIfNeeded() {
+        if (!state.autoTrimEdges || state.dominantWidth < 360) return;
+        const minAllowedW = state.dominantWidth * 0.68;
+        const before = state.extractedImages.length;
+        const filtered = state.extractedImages.filter((im) => im.width >= minAllowedW);
+        if (filtered.length !== before && filtered.length > 0) {
+          state.extractedImages = filtered.map((im, i) => ({
+            ...im,
+            label: `Gambar ${i + 1} (Hal. ${im.pageNum})`
+          }));
+          updateGalleryBadge();
+        }
+      }
+
+      async function syncAllPdfImagesLive(gen) {
+        if (!state.pdfDoc) return;
+        state.isSyncingImages = true;
+        els.syncProgressBar.classList.remove('hidden');
+
+        let lastRenderedCount = 0;
+
+        for (let p = 1; p <= state.totalPages; p++) {
+          if (gen !== state.renderGeneration) return;
+          const pct = Math.round((p / state.totalPages) * 100);
+          els.syncProgressText.textContent = `Menyatukan gambar komik (Hal. ${p}/${state.totalPages})...`;
+          els.syncProgressCount.textContent = `${pct}%`;
+
+          try {
+            const page = await state.pdfDoc.getPage(p);
+            const imgs = await extractImagesFromPage(page, p);
+            if (gen !== state.renderGeneration) return;
+
+            if (imgs.length > 0) {
+              state.extractedImages.push(...imgs);
+              updateGalleryBadge();
+
+              // Render progressive fused canvas chunks every ~6 images so user can start reading immediately!
+              if (state.viewMode === 'stitch' && (state.extractedImages.length - lastRenderedCount >= 6 || p === state.totalPages)) {
+                lastRenderedCount = state.extractedImages.length;
+                renderStitchedCanvasView(true);
+              }
+            }
+          } catch (e) {}
+        }
+
+        purgeStrayLogosIfNeeded();
+        state.isSyncingImages = false;
+        els.syncProgressBar.classList.add('hidden');
+        if (state.extractedImages.length > 0) {
+          if (state.viewMode === 'stitch') {
+            renderStitchedCanvasView(true);
+          }
+          if (!els.galleryModal.classList.contains('hidden')) {
+            renderGalleryGrid();
+          }
+          els.fileNameLabel.textContent = `${state.fileName} • ${state.extractedImages.length} gambar menyatu`;
+          showToast(`Selesai! ${state.extractedImages.length} gambar menyatu tanpa garis`);
+        }
+      }
+
+      function updateGalleryBadge() {
+        els.imageCountBadge.textContent = String(state.extractedImages.length);
+      }
+
+      // =========================================================================
+      // View Renderers (True Pixel-Fused Canvas Chunks in Komik Sambung!)
+      // =========================================================================
+      function prepareStitchContainer() {
+        if (state.observer) {
+          state.observer.disconnect();
+          state.observer = null;
+        }
+        els.pagesContainer.innerHTML = '';
+        const strip = document.createElement('div');
+        strip.id = 'comicStripRoot';
+        strip.className = 'comic-strip-container';
+        applyStitchZoom(strip);
+        els.pagesContainer.appendChild(strip);
+      }
+
+      function applyStitchZoom(stripEl) {
+        if (!stripEl) return;
+        if (state.zoom > 1.01) {
+          stripEl.classList.add('zoomed');
+          stripEl.style.width = Math.round(state.zoom * 100) + '%';
+        } else {
+          stripEl.classList.remove('zoomed');
+          stripEl.style.width = Math.round(state.zoom * 100) + '%';
+        }
+      }
+
+      function renderStitchedCanvasView(preserveScroll = false) {
+        const savedScrollTop = preserveScroll ? els.readerViewport.scrollTop : 0;
+        prepareStitchContainer();
+        const strip = document.getElementById('comicStripRoot');
+
+        state.stitchedChunks = buildStitchedCanvasChunks(state.extractedImages);
+
+        state.observer = new IntersectionObserver(
+          (entries) => {
+            let best = null;
+            for (const entry of entries) {
+              if (entry.isIntersecting) {
+                const idx = Number(entry.target.dataset.itemIdx);
+                if (!best || entry.intersectionRatio > best.ratio) {
+                  best = { idx, ratio: entry.intersectionRatio };
+                }
+              }
+            }
+            if (best && best.idx !== state.currentIndex) {
+              state.currentIndex = best.idx;
+              updatePageIndicators();
+            }
+          },
+          { root: els.readerViewport, threshold: [0.1, 0.4] }
+        );
+
+        state.stitchedChunks.forEach((chunk, idx) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'comic-slice-wrap';
+          wrap.dataset.itemIdx = String(idx + 1);
+          chunk.canvas.className = 'comic-slice-canvas';
+          wrap.appendChild(chunk.canvas);
+          strip.appendChild(wrap);
+          state.observer.observe(wrap);
+        });
+
+        updatePageIndicators();
+        if (preserveScroll && savedScrollTop > 0) {
+          els.readerViewport.scrollTop = savedScrollTop;
+        }
+      }
+
+      async function renderActiveView() {
+        if (state.viewMode === 'stitch') {
+          if (state.extractedImages.length > 0) {
+            renderStitchedCanvasView(false);
+          } else if (state.pdfDoc && !state.isSyncingImages) {
+            state.seenHashes = new Set();
+            state.widthCounts = new Map();
+            state.dominantWidth = 0;
+            await syncAllPdfImagesLive(state.renderGeneration);
+          } else {
+            prepareStitchContainer();
+          }
+          updatePageIndicators();
+          return;
+        }
+        await buildPageViewLayout();
+      }
+
+      function computePageScale(baseViewport) {
+        const isCrop = state.viewMode === 'crop-page';
+        const pad = isCrop ? 0 : 20;
+        const containerW = Math.max(260, Math.min(els.readerViewport.clientWidth - pad, 820));
+        const containerH = Math.max(300, els.readerViewport.clientHeight - 36);
+
+        let baseScale;
+        if (state.viewMode === 'single') {
+          baseScale = Math.min(containerW / baseViewport.width, containerH / baseViewport.height);
+        } else {
+          baseScale = containerW / baseViewport.width;
+        }
+        return baseScale * state.zoom;
+      }
+
+      async function buildPageViewLayout() {
+        if (!state.totalPages) return;
+        const gen = state.renderGeneration;
+
+        if (state.observer) {
+          state.observer.disconnect();
+          state.observer = null;
+        }
+        state.renderedPages.clear();
+        els.pagesContainer.innerHTML = '';
+
+        const isCrop = state.viewMode === 'crop-page';
+        const pagesToBuild =
+          state.viewMode === 'single'
+            ? [Math.min(state.currentIndex, state.totalPages)]
+            : Array.from({ length: state.totalPages }, (_, i) => i + 1);
+
+        const container = document.createElement('div');
+        if (isCrop) {
+          container.className = 'comic-strip-container';
+          applyStitchZoom(container);
+        } else {
+          container.className = 'flex flex-col items-center justify-center py-3 px-2 min-h-full w-full';
+        }
+        els.pagesContainer.appendChild(container);
+
+        for (const num of pagesToBuild) {
+          const wrap = document.createElement('div');
+          wrap.dataset.pageNum = String(num);
+          wrap.dataset.itemIdx = String(num);
+
+          if (isCrop) {
+            wrap.className = 'comic-slice-wrap';
+            wrap.style.minHeight = '260px';
+            wrap.innerHTML = `<div class="py-16 text-center text-xs text-slate-400">Menyambung halaman ${num}...</div>`;
+          } else {
+            wrap.className = 'w-full flex flex-col items-center';
+            const card = document.createElement('div');
+            card.className = 'pdf-page-card';
+            if (state.zoom <= 1.01) card.classList.add('fit-screen');
+            else card.classList.add('zoomed');
+            card.style.minHeight = '320px';
+            card.innerHTML = `<div class="py-16 px-8 text-xs text-slate-400">Memuat halaman ${num}...</div>`;
+            wrap.appendChild(card);
+          }
+          container.appendChild(wrap);
+        }
+
+        if (state.viewMode === 'single') {
+          await renderSingleOrCroppedPage(pagesToBuild[0], gen);
+        } else {
+          state.observer = new IntersectionObserver(
+            (entries) => {
+              let best = null;
+              for (const entry of entries) {
+                const pNum = Number(entry.target.dataset.pageNum);
+                if (entry.isIntersecting) {
+                  renderSingleOrCroppedPage(pNum, gen);
+                  if (!best || entry.intersectionRatio > best.ratio) {
+                    best = { page: pNum, ratio: entry.intersectionRatio };
+                  }
+                }
+              }
+              if (best && best.page !== state.currentIndex) {
+                state.currentIndex = best.page;
+                updatePageIndicators();
+              }
+            },
+            { root: els.readerViewport, rootMargin: '400px 0px', threshold: [0.05, 0.45] }
+          );
+
+          container.querySelectorAll('[data-page-num]').forEach((el) => state.observer.observe(el));
+          await renderSingleOrCroppedPage(1, gen);
+          if (state.totalPages > 1) renderSingleOrCroppedPage(2, gen);
+        }
+      }
+
+      async function renderSingleOrCroppedPage(pageNum, gen) {
+        if (gen !== state.renderGeneration) return;
+        if (state.renderedPages.get(pageNum) === 'done' || state.renderedPages.get(pageNum) === 'busy') return;
+        state.renderedPages.set(pageNum, 'busy');
+
+        const wrap = els.pagesContainer.querySelector(`[data-page-num="${pageNum}"]`);
+        if (!wrap) return;
+
+        try {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
+          let canvas = document.createElement('canvas');
+
+          if (state.engine === 'pdfjs' && state.pdfDoc) {
+            const page = await state.pdfDoc.getPage(pageNum);
+            if (gen !== state.renderGeneration) return;
+            const baseVp = page.getViewport({ scale: 1 });
+            const cssScale = computePageScale(baseVp);
+            const renderVp = page.getViewport({ scale: cssScale * dpr });
+
+            canvas.width = Math.floor(renderVp.width);
+            canvas.height = Math.floor(renderVp.height);
+            const ctx = canvas.getContext('2d', { alpha: false });
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await page.render({ canvasContext: ctx, viewport: renderVp }).promise;
+            if (gen !== state.renderGeneration) return;
+          } else if (state.fallbackPages[pageNum - 1]) {
+            const fp = state.fallbackPages[pageNum - 1];
+            canvas.width = fp.canvas.width;
+            canvas.height = fp.canvas.height;
+            canvas.getContext('2d').drawImage(fp.canvas, 0, 0);
+          }
+
+          if (state.viewMode === 'crop-page') {
+            if (state.autoTrimEdges) {
+              canvas = autoCropPageVerticalOnly(canvas, true);
+            }
+            canvas.className = 'comic-slice-canvas';
+            wrap.style.minHeight = '0px';
+            wrap.innerHTML = '';
+            wrap.appendChild(canvas);
+          } else {
+            const card = wrap.querySelector('.pdf-page-card');
+            if (card) {
+              card.innerHTML = '';
+              card.style.minHeight = '0px';
+              card.appendChild(canvas);
+            }
+          }
+
+          state.renderedPages.set(pageNum, 'done');
+        } catch (err) {
+          console.error('Render error page', pageNum, err);
+          state.renderedPages.delete(pageNum);
+        }
+      }
+
+      // =========================================================================
+      // Gallery & Lightbox
+      // =========================================================================
+      function renderGalleryGrid() {
+        els.gallerySubtitle.textContent = `${state.extractedImages.length} gambar tersambung • Bebas logo & garis`;
+        els.galleryGrid.innerHTML = '';
+
+        if (state.extractedImages.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'col-span-full py-12 text-center text-xs text-muted';
+          empty.textContent = state.isSyncingImages
+            ? 'Sedang memindai & menyatukan gambar...'
+            : 'Tidak ditemukan gambar tertanam terpisah di PDF ini.';
+          els.galleryGrid.appendChild(empty);
+          return;
+        }
+
+        state.extractedImages.forEach((item, idx) => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className =
+            'text-left rounded-xl app-elevated border overflow-hidden flex flex-col hover:ring-2 hover:ring-blue-500 transition-all';
+
+          const frame = document.createElement('div');
+          frame.className = 'w-full h-36 img-frame flex items-center justify-center p-1';
+
+          const img = document.createElement('img');
+          img.src = getItemDataUrl(item);
+          img.alt = item.label;
+          img.className = 'max-w-full max-h-full object-contain';
+
+          const info = document.createElement('div');
+          info.className = 'px-2 py-1.5 border-t flex items-center justify-between gap-1';
+          info.style.borderColor = 'var(--border-color)';
+          info.innerHTML = `
+            <span class="text-[11px] font-semibold truncate">#${idx + 1} • Hal. ${item.pageNum}</span>
+            <span class="text-[10px] text-muted tabular-nums">${item.width}×${item.height}</span>
+          `;
+
+          frame.appendChild(img);
+          card.appendChild(frame);
+          card.appendChild(info);
+          card.addEventListener('click', () => openLightbox(idx));
+          els.galleryGrid.appendChild(card);
+        });
+      }
+
+      function openGallery() {
+        els.galleryModal.classList.remove('hidden');
+        renderGalleryGrid();
+      }
+
+      function closeGallery() {
+        els.galleryModal.classList.add('hidden');
+      }
+
+      function openLightbox(index) {
+        if (state.extractedImages.length === 0) return;
+        state.lightboxIndex = Math.max(0, Math.min(index, state.extractedImages.length - 1));
+        state.lightboxZoomed = false;
+        renderLightbox();
+        els.lightboxModal.classList.remove('hidden');
+      }
+
+      function renderLightbox() {
+        const item = state.extractedImages[state.lightboxIndex];
+        if (!item) return;
+        els.lightboxImg.src = getItemDataUrl(item);
+        els.lightboxTitle.textContent = `${item.label} (${state.lightboxIndex + 1}/${state.extractedImages.length})`;
+        els.lightboxMeta.textContent = `${item.width} × ${item.height} px • Utuh tanpa terpotong`;
+        els.lightboxZoomLabel.textContent = state.lightboxZoomed ? '2x' : '1x';
+        els.lightboxImg.style.transform = state.lightboxZoomed ? 'scale(1.85)' : 'scale(1)';
+      }
+
+      function closeLightbox() {
+        els.lightboxModal.classList.add('hidden');
+      }
+
+      // =========================================================================
+      // Navigation, Zoom & Clean Touch Handling
+      // =========================================================================
+      function goToItem(targetIdx) {
+        const total = getActiveTotalItems();
+        const clamped = Math.max(1, Math.min(targetIdx, total));
+        state.currentIndex = clamped;
+        updatePageIndicators();
+
+        if (state.viewMode === 'single') {
+          els.readerViewport.scrollTop = 0;
+          renderActiveView();
+        } else {
+          const el = els.pagesContainer.querySelector(`[data-item-idx="${clamped}"]`);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+
+      function setZoom(nextZoom) {
+        const clamped = Math.max(0.6, Math.min(2.5, Math.round(nextZoom * 100) / 100));
+        if (clamped === state.zoom) return;
+        state.zoom = clamped;
+        updateModeButtons();
+        if (state.viewMode === 'stitch') {
+          applyStitchZoom(document.getElementById('comicStripRoot'));
+        } else {
+          renderActiveView();
+        }
+      }
+
+      let pointerDownX = 0;
+      let pointerDownY = 0;
+      let wasDragGesture = false;
+
+      els.readerViewport.addEventListener(
+        'touchstart',
+        (e) => {
+          if (e.touches.length !== 1) return;
+          pointerDownX = e.touches[0].clientX;
+          pointerDownY = e.touches[0].clientY;
+          wasDragGesture = false;
+        },
+        { passive: true }
+      );
+
+      els.readerViewport.addEventListener(
+        'touchmove',
+        (e) => {
+          if (e.touches.length !== 1) return;
+          const dx = Math.abs(e.touches[0].clientX - pointerDownX);
+          const dy = Math.abs(e.touches[0].clientY - pointerDownY);
+          if (dx > 8 || dy > 8) wasDragGesture = true;
+        },
+        { passive: true }
+      );
+
+      els.readerViewport.addEventListener(
+        'touchend',
+        (e) => {
+          if (state.viewMode !== 'single' || state.zoom > 1.05 || e.changedTouches.length !== 1) return;
+          const dx = e.changedTouches[0].clientX - pointerDownX;
+          const dy = e.changedTouches[0].clientY - pointerDownY;
+          if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            if (dx < 0) goToItem(state.currentIndex + 1);
+            else goToItem(state.currentIndex - 1);
+          }
+        },
+        { passive: true }
+      );
+
+      els.readerViewport.addEventListener('click', (e) => {
+        if (wasDragGesture) {
+          wasDragGesture = false;
+          return;
+        }
+        if (e.target.closest('.comic-slice-wrap, .pdf-page-card')) {
+          toggleImmersive();
+        }
+      });
+
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          if (state.viewMode !== 'stitch' && state.totalPages > 0) renderActiveView();
+        }, 220);
+      });
+
+      els.readerViewport.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        els.readerViewport.classList.add('drop-active');
+      });
+      els.readerViewport.addEventListener('dragleave', () => {
+        els.readerViewport.classList.remove('drop-active');
+      });
+      els.readerViewport.addEventListener('drop', (e) => {
+        e.preventDefault();
+        els.readerViewport.classList.remove('drop-active');
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file && file.name.toLowerCase().endsWith('.pdf')) {
+          handleLocalFile(file);
+        } else {
+          showToast('Silakan pilih file berformat .pdf');
+        }
+      });
+
+      async function handleLocalFile(file) {
+        const buf = await file.arrayBuffer();
+        loadPdfFromBytes(new Uint8Array(buf), file.name, false);
+      }
+
+      // =========================================================================
+      // Event Listeners
+      // =========================================================================
+      els.openPdfBtn.addEventListener('click', () => els.pdfFileInput.click());
+      els.pdfFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) handleLocalFile(file);
+        e.target.value = '';
+      });
+
+      els.openGalleryBtn.addEventListener('click', openGallery);
+      els.closeGalleryBtn.addEventListener('click', closeGallery);
+      els.galleryModal.addEventListener('click', (e) => {
+        if (e.target === els.galleryModal) closeGallery();
+      });
+
+      els.themeBtn.addEventListener('click', cycleTheme);
+      els.immersiveBtn.addEventListener('click', () => toggleImmersive(true));
+
+      els.modeStitchBtn.addEventListener('click', () => {
+        if (state.viewMode === 'stitch') return;
+        state.viewMode = 'stitch';
+        state.currentIndex = 1;
+        updateModeButtons();
+        renderActiveView();
+        showToast('Mode Komik Sambung (Kanvas utuh tanpa garis)');
+      });
+
+      els.modeCropPageBtn.addEventListener('click', () => {
+        if (state.viewMode === 'crop-page') return;
+        state.viewMode = 'crop-page';
+        state.currentIndex = 1;
+        updateModeButtons();
+        renderActiveView();
+        showToast('Mode Potong Margin');
+      });
+
+      els.modeSingleBtn.addEventListener('click', () => {
+        if (state.viewMode === 'single') return;
+        state.viewMode = 'single';
+        state.currentIndex = 1;
+        updateModeButtons();
+        renderActiveView();
+        showToast('Mode 1 Halaman Utuh');
+      });
+
+      els.trimEdgeToggleBtn.addEventListener('click', () => {
+        state.autoTrimEdges = !state.autoTrimEdges;
+        updateModeButtons();
+        if (state.viewMode === 'stitch' && state.engine === 'pdfjs' && state.pdfDoc) {
+          state.extractedImages = [];
+          state.stitchedChunks = [];
+          state.seenHashes = new Set();
+          state.widthCounts = new Map();
+          state.dominantWidth = 0;
+          renderActiveView();
+        } else {
+          renderActiveView();
+        }
+        showToast(state.autoTrimEdges ? 'Rapi Otomatis aktif (hapus garis putih & logo)' : 'Rapi Otomatis nonaktif');
+      });
+
+      els.prevPageBtn.addEventListener('click', () => goToItem(state.currentIndex - 1));
+      els.nextPageBtn.addEventListener('click', () => goToItem(state.currentIndex + 1));
+
+      els.zoomOutBtn.addEventListener('click', () => setZoom(state.zoom - 0.2));
+      els.zoomInBtn.addEventListener('click', () => setZoom(state.zoom + 0.2));
+      els.zoomResetBtn.addEventListener('click', () => {
+        state.zoom = 1.0;
+        updateModeButtons();
+        if (state.viewMode === 'stitch') {
+          applyStitchZoom(document.getElementById('comicStripRoot'));
+        } else {
+          renderActiveView();
+        }
+        showToast('Ukuran direset 100%');
+      });
+
+      els.pageJumpTrigger.addEventListener('click', () => {
+        const total = getActiveTotalItems();
+        els.jumpModalTitle.textContent = state.viewMode === 'stitch' ? 'Lompat ke Bagian Komik' : 'Lompat ke Halaman';
+        els.jumpPageInput.max = String(total);
+        els.jumpPageInput.value = String(state.currentIndex);
+        els.jumpPageSlider.max = String(total);
+        els.jumpPageSlider.value = String(state.currentIndex);
+        els.jumpMaxLabel.textContent = `/ ${total}`;
+        els.jumpModal.classList.remove('hidden');
+      });
+      els.closeJumpModalBtn.addEventListener('click', () => els.jumpModal.classList.add('hidden'));
+      els.jumpModal.addEventListener('click', (e) => {
+        if (e.target === els.jumpModal) els.jumpModal.classList.add('hidden');
+      });
+      els.jumpPageSlider.addEventListener('input', () => {
+        els.jumpPageInput.value = els.jumpPageSlider.value;
+      });
+      els.jumpPageInput.addEventListener('input', () => {
+        const v = Number(els.jumpPageInput.value) || 1;
+        els.jumpPageSlider.value = String(Math.max(1, Math.min(v, getActiveTotalItems())));
+      });
+      els.confirmJumpBtn.addEventListener('click', () => {
+        const val = parseInt(els.jumpPageInput.value, 10) || 1;
+        els.jumpModal.classList.add('hidden');
+        goToItem(val);
+      });
+
+      els.lightboxCloseBtn.addEventListener('click', closeLightbox);
+      els.lightboxZoomBtn.addEventListener('click', () => {
+        state.lightboxZoomed = !state.lightboxZoomed;
+        renderLightbox();
+      });
+      els.lightboxImg.addEventListener('click', () => {
+        state.lightboxZoomed = !state.lightboxZoomed;
+        renderLightbox();
+      });
+      els.lightboxPrevBtn.addEventListener('click', () => {
+        if (state.extractedImages.length === 0) return;
+        state.lightboxIndex = (state.lightboxIndex - 1 + state.extractedImages.length) % state.extractedImages.length;
+        state.lightboxZoomed = false;
+        renderLightbox();
+      });
+      els.lightboxNextBtn.addEventListener('click', () => {
+        if (state.extractedImages.length === 0) return;
+        state.lightboxIndex = (state.lightboxIndex + 1) % state.extractedImages.length;
+        state.lightboxZoomed = false;
+        renderLightbox();
+      });
+      els.lightboxGoPageBtn.addEventListener('click', () => {
+        const targetItem = state.lightboxIndex + 1;
+        closeLightbox();
+        closeGallery();
+        if (state.viewMode !== 'stitch') {
+          state.viewMode = 'stitch';
+          updateModeButtons();
+          renderActiveView();
+        }
+        const chunkIdx = state.stitchedChunks.findIndex(
+          (ch) => targetItem >= ch.startItemIdx && targetItem <= ch.endItemIdx
+        );
+        goToItem(chunkIdx >= 0 ? chunkIdx + 1 : 1);
+      });
+      els.lightboxSaveBtn.addEventListener('click', () => {
+        const item = state.extractedImages[state.lightboxIndex];
+        if (!item) return;
+        const a = document.createElement('a');
+        a.href = getItemDataUrl(item);
+        a.download = `komik_gambar_${state.lightboxIndex + 1}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showToast('Gambar disimpan sebagai PNG');
+      });
+
+      els.retrySampleBtn.addEventListener('click', () => {
+        const strips = createSampleComicStrips();
+        const bytes = buildSampleComicPdfBytes(strips);
+        loadPdfFromBytes(bytes, 'Contoh_Komik_Webtoon_Rapi.pdf', true, strips);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (!els.lightboxModal.classList.contains('hidden')) {
+          if (e.key === 'Escape') closeLightbox();
+          if (e.key === 'ArrowLeft') els.lightboxPrevBtn.click();
+          if (e.key === 'ArrowRight') els.lightboxNextBtn.click();
+          return;
+        }
+        if (e.key === 'Escape' && state.immersive) toggleImmersive(false);
+        if (e.key === 'ArrowRight') goToItem(state.currentIndex + 1);
+        if (e.key === 'ArrowLeft') goToItem(state.currentIndex - 1);
+      });
+
+      function init() {
+        let savedTheme = 'dark';
+        try {
+          savedTheme = localStorage.getItem('pdf_komik_theme') || 'dark';
+        } catch (e) {}
+        applyTheme(savedTheme);
+        if (window.lucide) lucide.createIcons();
+
+        const strips = createSampleComicStrips();
+        const bytes = buildSampleComicPdfBytes(strips);
+        loadPdfFromBytes(bytes, 'Contoh_Komik_Webtoon_Rapi.pdf', true, strips);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>

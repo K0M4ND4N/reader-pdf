@@ -1,0 +1,14 @@
+=== CARA MEMBUAT FILE .APK "Reader PDF" ===
+
+OPSI 1 — LANGSUNG DARI HP ANDROID (TANPA PC, GRATIS VIA GITHUB):
+1. Ekstrak file ZIP ini, lalu unggah semua isi foldernya ke repositori baru di GitHub (github.com).
+2. Buka tab "Actions" di repositori GitHub Anda.
+3. Pilih workflow "Build Reader PDF APK" -> klik "Run workflow".
+4. Tunggu ~2 menit hingga centang hijau, lalu unduh artefak "Reader-PDF-APK" (berisi app-debug.apk).
+5. Ekstrak dan instal file .apk tersebut di HP Android Anda (nama aplikasi otomatis: Reader PDF).
+
+OPSI 2 — VIA ANDROID STUDIO (PC/LAPTOP):
+1. Ekstrak ZIP ini, lalu buka folder "ReaderPDF-Android" di Android Studio.
+2. Tunggu Gradle Sync selesai.
+3. Klik menu Build -> Build Bundle(s) / APK(s) -> Build APK(s).
+4. File APK tersedia di: app/build/outputs/apk/debug/app-debug.apk.
